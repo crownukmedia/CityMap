@@ -1,8 +1,10 @@
 # CityMap
 
+[Open the website](https://crownukmedia.github.io/CityMap/) or [view Lahore](https://crownukmedia.github.io/CityMap/?city=lahore). GitHub Actions publishes the contents of `web/dist` after tests pass on `main`.
+
 ## Ghar Map · Lahore and Faisalabad
 
-The map opens in Faisalabad. Choose Lahore from the city dropdown or open `/?city=lahore` directly. Pick rent or buy, your budget, bedrooms and what you want nearby, and watch the societies that fit light up. Every number links to where it came from.
+The map opens in Faisalabad. Choose Lahore from the city dropdown or use the Lahore link above. Pick rent or buy, your budget, bedrooms and what you want nearby, and watch the societies that fit light up. Every number links to where it came from.
 
 Made by Abdullah Ibn Talha.
 

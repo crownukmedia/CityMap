@@ -37,11 +37,11 @@ let myList = [], allAmenities = [];
 const highlights = { glow: true, bounds: true, labels: true, ...store.get('ff-highlights', {}) };
 
 async function boot() {
-  const cities = await fetch('/data/cities.json').then((r) => r.json()).catch(() => ({ faisalabad: { name: 'Faisalabad' }, lahore: { name: 'Lahore' } }));
+  const cities = await fetch('./data/cities.json').then((r) => r.json()).catch(() => ({ faisalabad: { name: 'Faisalabad' }, lahore: { name: 'Lahore' } }));
   cityId = selectCity(cities, params.get('city'));
   const [city, shapes] = await Promise.all([
-    fetch(`/data/${cityId}.json`).then((r) => r.json()),
-    fetch(`/data/${cityId}-shapes.geojson`).then((r) => r.json()),
+    fetch(`./data/${cityId}.json`).then((r) => r.json()),
+    fetch(`./data/${cityId}-shapes.geojson`).then((r) => r.json()),
   ]);
   data = city;
   setLocale(city.city.locale || {});
@@ -72,8 +72,8 @@ async function boot() {
   $('note').textContent = `${c.on_map.toLocaleString()} societies · ${(c.for_sale || 0).toLocaleString()} homes for sale, ${(c.for_rent || 0).toLocaleString()} for rent on ${LOC.portal} · ${c.verified} verified from brochures and ${LOC.regulator} plans`;
   $('about-prices').innerHTML = `Prices and rents are medians of live ${LOC.portal} listings. <b>⚠</b> marks a listing price our checks think is a typo (far from the same home nearby, or rent and price that cannot both be right): it is shown as listed but not used for filters. <b>~</b> marks our estimate: rent is about ${((m.city_yield || 0.025) * 100).toFixed(1)}% of the price per year here (measured on ${m.pairs || 0} society and BHK pairs, correlation ${m.log_price_rent_correlation ?? 'n/a'}). "Probably fits" uses a cautious bedroom size estimated from unit size (${city.room_model?.n || 0} verified unit types). Resident ratings exist for ${rated.toLocaleString()} societies.`;
   }
-  $('dl-all').href = `/data/${cityId}-societies.csv`;
-  $('dl-units').href = `/data/${cityId}-units.csv`;
+  $('dl-all').href = `./data/${cityId}-societies.csv`;
+  $('dl-units').href = `./data/${cityId}-units.csv`;
   $('dl-results').onclick = exportResults;
 
   feed = createFeed($('feed'), $('log-mode'), { events: city.events, byId });
@@ -522,7 +522,7 @@ function renderCard(s) {
 
 let detailsPromise = null;
 function loadDetails() {
-  detailsPromise ||= fetch(`/data/${cityId}-details.json`).then((r) => r.json()).then((d) => (details = d)).catch(() => (details = {}));
+  detailsPromise ||= fetch(`./data/${cityId}-details.json`).then((r) => r.json()).then((d) => (details = d)).catch(() => (details = {}));
   return detailsPromise;
 }
 
@@ -599,7 +599,7 @@ function buildList() {
   };
   $('btn-share').onclick = async () => {
     if (!myList.length) { toast('Your list is empty.'); return; }
-    const url = `${location.origin}/?city=${cityId}&list=${myList.join(',')}`;
+    const url = `${location.origin}${location.pathname}?city=${cityId}&list=${myList.join(',')}`;
     try { await navigator.clipboard.writeText(url); toast('Link to your list copied.'); } catch { prompt('Copy this link', url); }
   };
   if (params.get('list') && myList.length) crit.only = [...myList];
@@ -619,7 +619,7 @@ function exportResults() {
   const rows = ranked().map((s) => {
     const p = priceFor(s, crit.mode, crit.bhk);
     return [s.name, s.locality, states.get(s.id), s.kind, p?.value, p ? p.estimated : '', s.sale_count, s.rent_count, s.score, s.rating, s.towers, s.units,
-      s.nearby?.park?.m, s.nearby?.metro?.m, s.url, s.gmaps, `${location.origin}/?city=${cityId}&open=${s.id}`];
+      s.nearby?.park?.m, s.nearby?.metro?.m, s.url, s.gmaps, `${location.origin}${location.pathname}?city=${cityId}&open=${s.id}`];
   });
   const blob = new Blob([[cols, ...rows].map((r) => r.map(q).join(',')).join('\n')], { type: 'text/csv' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `${BRAND.name.toLowerCase().replace(/\s+/g, '-')}-${cityId}-${crit.mode}-results.csv` });
