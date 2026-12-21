@@ -134,7 +134,8 @@ def portal_units(p, unit_word="BHK"):
         return zameen_units(p)
     if p.get("kind") == "society":
         return [{"label": f"{u['title']} ({u['count']} listing{'s' if u['count'] > 1 else ''})", "bhk": u["bhk"], "size_sqft": u["sqft"],
-                 "kind": u["kind"], "bedrooms": [], "rooms_complete": False, "confidence": "portal", "source": p["url"], "page": None}
+                 "kind": u["kind"], "bedrooms": [], "rooms_complete": False, "confidence": "portal", "source": u.get("source") or p["url"], "page": None,
+                 **({"mode": u["mode"]} if u.get("mode") else {})}
                 for u in (p.get("configs") or {}).get("units", [])]
     units = []
     for u in (p.get("configs") or {}).get("units", []) or p.get("card_units") or []:
@@ -190,7 +191,7 @@ def events_for(s, city_name="Lahore"):
     if s.get("rera_id"):
         ev.append({"sid": sid, "step": "RERA registration", "finding": s["rera_id"][:60], "url": src})
     if s.get("located_by"):
-        ev.append({"sid": sid, "step": "Placed on the map", "finding": s["located_by"], "url": src})
+        ev.append({"sid": sid, "step": "Placed on the map", "finding": s["located_by"], "url": s.get("location_url", src)})
     if s.get("lda"):
         f = s["lda"]
         bits = [f.get("stage"), f"approved {f['date']}" if f.get("date") else None,
@@ -317,6 +318,8 @@ def main(city="lahore"):
              "trend": p.get("trend") or [], "description": p.get("description"),
              "gmaps": "https://www.google.com/maps/search/?api=1&query=" + urllib.parse.quote(f"{p['name']}, {p.get('locality') or ''}, {cfg['name']}"),
              "prices": pricing.listing_stats(p), "_cur": cur}
+        if p.get("location_url"):
+            s["location_url"] = p["location_url"]
         # developer list prices per bedroom count (Zameen): shown as "developer price", never as a listing median
         dev = {b: {"min": v["price_min"], "max": v["price_max"], "n": v["n"]} for b, v in ((p.get("configs") or {}).get("by_bhk") or {}).items()
                if source == "zameen" and v.get("price_min")}

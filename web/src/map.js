@@ -12,8 +12,8 @@ export function createMap(container, { mobile }) {
   const map = new maplibregl.Map({
     container,
     attributionControl: { compact: true },
-    center: mobile ? OVERVIEW.center : [78.5, 22.5],
-    zoom: mobile ? 11.6 : 2.2,
+    center: OVERVIEW.center,
+    zoom: OVERVIEW.zoom,
     pitch: mobile ? 45 : 0,
     bearing: 0,
     maxPitch: 70,

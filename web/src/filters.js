@@ -138,9 +138,15 @@ export function matchSociety(s, c) {
   }
   for (const key of c.amenities) if (!hasAmenity(s, key)) return 'no';
 
+  // A sampled area can have mapped places but no listings for this search.
+  if (s.source === 'osm' || s.source === 'zameen_listings') {
+    const price = priceFor(s, c.mode, c.bhk);
+    if (!price) return 'unknown';
+    if (price.estimated) return c.minSqft || c.maxSqft ? 'unknown' : 'probable';
+  }
   const unitFilters = c.bhk.length || c.minSqft > 0 || c.maxSqft || c.room || c.roomArea;
   if (!unitFilters) return 'match';
-  const units = s.unit_types.filter((u) => !c.bhk.length || c.bhk.includes(u.bhk));
+  const units = s.unit_types.filter((u) => (!u.mode || u.mode === c.mode) && (!c.bhk.length || c.bhk.includes(u.bhk)));
   if (!units.length) return s.unit_types.length ? 'no' : 'unknown';
   let best = 'no';
   for (const u of units) {

@@ -38,7 +38,7 @@ body.bare .panel, body.bare .card { opacity: 0; pointer-events: none; }
 .ttl em { font-style: normal; color: var(--accent); background: linear-gradient(transparent 62%, var(--sun) 62% 92%, transparent 92%); }
 .hint, .fine { font-size: 11px; color: var(--muted); line-height: 1.45; }
 section { display: flex; flex-direction: column; gap: 7px; }
-#city-pick { background: none; border: none; font-size: 12px; font-weight: 600; color: var(--brick); cursor: pointer; }
+#city-pick { padding: 5px 8px; background: var(--glass-strong); border: 1px solid var(--line); border-radius: 8px; font-size: 12px; font-weight: 600; color: var(--brick); cursor: pointer; }
 .brand { display: flex; align-items: center; gap: 8px; font-size: 15px; }
 .brand .logo { width: 26px; height: 26px; }
 .brand-name { font-weight: 700; letter-spacing: -.01em; }

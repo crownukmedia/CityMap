@@ -1,10 +1,16 @@
-# Ghar Map · Lahore
+# Ghar Map · Lahore and Faisalabad
 
-Every housing society in Lahore on one map. Pick rent or buy, your budget, bedrooms and what you want nearby, and watch the societies that fit light up. Every number links to where it came from.
+The map opens in Faisalabad. Choose Lahore from the city dropdown or open `/?city=lahore` directly. Pick rent or buy, your budget, bedrooms and what you want nearby, and watch the societies that fit light up. Every number links to where it came from.
 
 Made by Abdullah Ibn Talha.
 
-## What is on the map
+## Faisalabad coverage
+
+The December 2026 snapshot includes 23 mapped areas. Nine have a sample of [Zameen sale](https://www.zameen.com/Homes/Faisalabad-16-1.html) or [rental](https://www.zameen.com/Rentals_Homes/Faisalabad-16-1.html) listings. Counts refer to sampled listings, which can expire or repeat. Estimated prices use the city sample. Areas without listings still show nearby places. Markers are approximate and do not imply regulatory approval.
+
+The inputs in `pipeline/out/faisalabad/` include area markers with source links, listing prices by bedroom count, unit sizes and nearby points from [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) via OpenFreeMap. To refresh, update the sampled listings, counts, units and source links in `societies.json`, update the snapshot month in `data/cities.json`, then run `python -X utf8 pipeline/build_city.py faisalabad` from the repository root. Rebuilding alone uses the stored sample.
+
+## Lahore coverage
 
 - **Societies** from two lists joined together: the Lahore Development Authority's list of approved private housing schemes (approval stage, date, approved area, plot counts, blocks, mortgage status) and every area that has homes listed on Graana.com (DHA, Bahria Town, Johar Town, Wapda Town, Allama Iqbal Town blocks and hundreds more).
 - **Rents and prices**: medians of live Graana listings in each society, by number of bedrooms (houses, flats and upper or lower portions together), with the range and how many listings each number comes from.
@@ -63,7 +69,7 @@ Netlify's free plan is capped at 300 credits a month and pauses the site when th
 
 The `/mcp` connector works there too (`web/functions/mcp.js`).
 
-## Refresh the data
+## Refresh the Lahore data
 
 Listings change daily; re-run this every week or two.
 

@@ -1,4 +1,5 @@
 import './style.css';
+import { DEFAULT_CITY, selectCity } from './city.js';
 import maplibregl from 'maplibre-gl';
 import { addBaseLayers, addSocietyLayers, BASE_MODES, createMap, OVERVIEW, setBaseMode, setHighlights, setSelected, setStates, startPulse } from './map.js';
 import { searchSocieties } from './search.js';
@@ -31,13 +32,13 @@ const STATE_LABEL = { match: 'Matches your search', likely: 'Likely match', prob
 let crit = structuredClone(DEFAULT_CRITERIA);
 let baseMode = BASE_MODES.includes(params.get('map')) ? params.get('map') : store.get('ff-base', 'light');
 let roomMode = 'off', areaUnit = 'gaj', sortBy = 'best';
-let data, byId, map, feed, selected = null, states = new Map(), tourTimer = null, cityId = 'gurgaon', details = null;
+let data, byId, map, feed, selected = null, states = new Map(), tourTimer = null, cityId, details = null;
 let myList = [], allAmenities = [];
 const highlights = { glow: true, bounds: true, labels: true, ...store.get('ff-highlights', {}) };
 
 async function boot() {
-  const cities = await fetch('/data/cities.json').then((r) => r.json()).catch(() => ({ lahore: { name: 'Lahore' } }));
-  cityId = cities[params.get('city')] ? params.get('city') : (cities.lahore ? 'lahore' : Object.keys(cities)[0]);
+  const cities = await fetch('/data/cities.json').then((r) => r.json()).catch(() => ({ faisalabad: { name: 'Faisalabad' }, lahore: { name: 'Lahore' } }));
+  cityId = selectCity(cities, params.get('city'));
   const [city, shapes] = await Promise.all([
     fetch(`/data/${cityId}.json`).then((r) => r.json()),
     fetch(`/data/${cityId}-shapes.geojson`).then((r) => r.json()),
@@ -60,7 +61,10 @@ async function boot() {
 
   myList = params.get('list') ? params.get('list').split(',').filter((id) => byId.has(id)) : store.get(`ff-list-${cityId}`, []).filter((id) => byId.has(id));
   const c = city.counts, m = city.price_model || {}, rated = city.societies.filter((s) => s.rating).length;
-  if (city.city.source === 'zameen') {
+  if (LOC.snapshot) {
+    $('note').textContent = `${c.on_map} areas in ${city.city.name} · ${c.for_rent} rental and ${c.for_sale} sale listings sampled in ${LOC.snapshot} · Nearby places from OpenStreetMap`;
+    $('about-prices').textContent = `Prices are median asking prices by bedroom count from a small ${LOC.snapshot} sample on ${LOC.portal}. A single listing can set the price. ~ marks estimates based on local rent-to-price ratios. Check current availability and approvals separately. Map markers represent approximate area centres. Nearby distances are straight lines from those centres.`;
+  } else if (city.city.source === 'zameen') {
     const soc = city.societies.filter((s) => s.kind === 'society').length;
     $('note').textContent = `${c.on_map.toLocaleString()} societies and projects on the map · ${(c.for_rent || 0).toLocaleString()} homes for rent and ${(c.for_sale || 0).toLocaleString()} for sale (Graana) · LDA approvals · nearby places from OpenStreetMap`;
     $('about-prices').innerHTML = `Rents and prices are medians of live Graana listings in each society, by number of bedrooms (houses, flats and portions together). New projects show the developer's list price from ${LOC.portal}. <b>~</b> marks our estimate where a society has listings for sale but not for rent (or the other way round): rent is about ${m.city_yield ? (m.city_yield * 100).toFixed(1) : '?'}% of the price per year here, measured on ${m.pairs || 0} society and bedroom pairs that have both. <b>⚠</b> marks a listing median our checks think is a typo. Sizes use 1 marla = 225 sq ft. ${soc.toLocaleString()} societies come from LDA's approved-schemes list and Graana; ${(c.not_located || 0).toLocaleString()} more are on the LDA list but could not be placed on the map reliably, so they are left off rather than guessed.`;
@@ -73,6 +77,9 @@ async function boot() {
   $('dl-results').onclick = exportResults;
 
   feed = createFeed($('feed'), $('log-mode'), { events: city.events, byId });
+  $('f-kind').closest('section').hidden = LOC.kinds_shown?.length === 1;
+  $('f-amen').closest('section').hidden = !allAmenities.length;
+  $('f-ready').closest('section').hidden = !city.societies.some((s) => s.status);
   buildFilters();
   buildSearch();
   buildList();
@@ -84,7 +91,7 @@ async function boot() {
     map = createMap('map', { mobile });
     window.__map = map; // handy for debugging in the console
   } catch {
-    $('note').textContent = 'Your browser could not start WebGL, so the 3D map is off. Filters and results still work.';
+    $('note').textContent += ' Your browser could not start WebGL, so the 3D map is off. Filters and results still work.';
     applyFilters();
     feed.ambient();
     return;
@@ -113,10 +120,10 @@ function applyLocaleText() {
   const name = data.city.name;
   document.title = `${BRAND.name} · ${name} homes to rent and buy`;
   $('brand-name').textContent = BRAND.name;
-  if (name === BRAND.city) { // highlight the word "home" in the tagline
-    const [pre, post] = BRAND.tagline.split(/\bhome\b/);
+  { // highlight the word "home" in the tagline
+    const [pre, post] = BRAND.tagline(name).split(/\bhome\b/);
     const em = document.createElement('em'); em.textContent = 'home';
-    $('brand-tagline').replaceChildren(...(post === undefined ? [BRAND.tagline] : [pre, em, post]));
+    $('brand-tagline').replaceChildren(...(post === undefined ? [BRAND.tagline(name)] : [pre, em, post]));
   }
   $('credit').innerHTML = `Made by ${BRAND.ownerUrl ? `<a href="${esc(BRAND.ownerUrl)}" target="_blank" rel="noopener">${esc(BRAND.owner)}</a>` : esc(BRAND.owner)}${BRAND.contact ? ` · <a href="mailto:${esc(BRAND.contact)}">report a mistake</a>` : ''}`;
   const sortScore = document.querySelector('#f-sort option[value="score"]');
@@ -128,7 +135,7 @@ function applyLocaleText() {
     DIVY = { ...structuredClone(DEFAULT_CRITERIA), mode: 'rent', bhk: [2, 3], maxRent: 100000, near: ['park'] };
     $('preset-divy').textContent = 'Try: 2-3 bed, under 1 lakh';
   }
-  document.querySelector('meta[name="description"]')?.setAttribute('content', `Every housing society and new project in ${name} on one map. Filter by budget, bedrooms, size, amenities and what is nearby.`);
+  document.querySelector('meta[name="description"]')?.setAttribute('content', `Explore housing in ${name} on one map. Filter by budget, bedrooms, size, amenities and what is nearby.`);
   $('q').placeholder = `Search a society, developer or ${LOC.locality_word}`;
   const k = [...document.querySelectorAll('.k')].find((e) => e.textContent.trim() === 'BHK' && e.nextElementSibling?.id === 'f-bhk');
   if (k) k.textContent = LOC.unit === 'BHK' ? 'BHK' : 'Bedrooms';
@@ -142,14 +149,14 @@ function applyLocaleText() {
 
 function intro() {
   closeCard();
-  if (params.get('preset') === 'divy') useCriteria(DIVY);
+  if (params.get('preset') === 'divy' && !$('preset-divy').hidden) useCriteria(DIVY);
   if (params.get('open')) {
     map.jumpTo(OVERVIEW);
     applyFilters();
     setTimeout(() => openSociety(params.get('open')), 300);
     return;
   }
-  if (mobile || params.has('nointro')) {
+  if (mobile || cityId === DEFAULT_CITY || params.has('nointro')) {
     if (!mobile) map.jumpTo(OVERVIEW);
     applyFilters(true);
     feed.ambient();
@@ -424,7 +431,7 @@ function renderCard(s) {
   const st = states.get(s.id);
   const hideRooms = !((data.counts.verified || 0) + (data.counts.ai_read || 0));
   const rooms = crit.room || crit.roomArea;
-  const unitRows = s.unit_types.filter((u) => !crit.bhk.length || crit.bhk.includes(u.bhk)).slice(0, 14).map((u) => {
+  const unitRows = s.unit_types.filter((u) => (!u.mode || u.mode === crit.mode) && (!crit.bhk.length || crit.bhk.includes(u.bhk))).slice(0, 14).map((u) => {
     const v = rooms || crit.minSqft ? matchUnit(u, crit) : null;
     const bad = (r) => (crit.roomArea ? r[0] * r[1] < crit.roomArea : crit.room && !roomPasses(r, crit.room));
     const ai = u.ai && [u.ai.min_short != null && `narrowest bedroom ${feetLabel(u.ai.min_short)}`, u.ai.long_lb != null && `every bedroom at least ${feetLabel(u.ai.long_lb)} long`,
@@ -433,7 +440,7 @@ function renderCard(s) {
       ? u.bedrooms.map((r) => `<span class="${bad(r) ? 'fail' : ''}">${feetLabel(r[0])} × ${feetLabel(r[1])}</span>`).join(', ') + (u.rooms_complete ? '' : ' <span class="fine">(not all rooms read)</span>')
         + (u.confidence === 'ocr' ? ` <span class="fine">(read from the plan by ${esc(u.checked_by || 'OCR')})</span>` : '')
       : u.est_short ? `<span class="fine">plans not read · estimated at least ${feetLabel(u.est_short)} wide, ~${u.est_area} sq ft</span>` : '<span class="fine">room sizes not read yet</span>';
-    const srcLabel = s.source === 'graana' ? 'listings' : u.confidence === 'ai' || u.confidence === 'ocr' ? 'plan image' : u.confidence === 'primary' ? `plan${u.page ? ' p.' + esc(u.page) : ''}` : `portal${u.page ? ' p.' + esc(u.page) : ''}`;
+    const srcLabel = ['graana', 'zameen_listings'].includes(s.source) ? 'listings' : u.confidence === 'ai' || u.confidence === 'ocr' ? 'plan image' : u.confidence === 'primary' ? `plan${u.page ? ' p.' + esc(u.page) : ''}` : `portal${u.page ? ' p.' + esc(u.page) : ''}`;
     const src = u.source ? `<a href="${esc(u.source)}" target="_blank" rel="noopener">${srcLabel}</a>` : '';
     const size = u.super_sqft ? `${u.super_sqft.toLocaleString()} super` : u.carpet_sqft ? `${u.carpet_sqft.toLocaleString()} carpet` : u.size_sqft ? `${u.size_sqft.toLocaleString()}` : '';
     const vl = { unknown: 'unread', probable: 'probably' }[v] || v;
@@ -454,9 +461,12 @@ function renderCard(s) {
   const plans = Object.entries(Object.keys(s.plan_links || {}).length ? s.plan_links : (s.floor_plans || {})).map(([b, urls]) => urls.slice(0, 2).map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener">${/^\d+$/.test(b) ? `${b} ${LOC.unit}` : esc(b)} plan${urls.length > 1 ? ' ' + (i + 1) : ''}</a>`).join(' ')).join(' ');
   const issue = `${REPO}/issues/new?title=${encodeURIComponent('Research: ' + s.name)}&body=${encodeURIComponent(`Please verify room sizes and amenities for ${s.name} (${s.locality || ''}).\n\nPortal page: ${s.url}\n${s.brochure_url ? 'Brochure: ' + s.brochure_url : ''}`)}`;
   const facts2 = [s.approval && `${s.approval} approved (as listed)`, s.towers && `${s.towers} towers`, s.units && `${Number(s.units).toLocaleString()} units`, s.acres && `${s.acres} acres`, s.status, s.possession && (/^\d{4}$/.test(s.possession) ? `possession ${s.possession}` : `possession: ${s.possession} (as listed)`)].filter(Boolean).join(' · ');
-  const counts = (s.sale_count || s.rent_count) ? `${(s.rent_count || 0).toLocaleString()} for rent · ${(s.sale_count || 0).toLocaleString()} for sale now${s.source === 'graana' ? ' on Graana' : ''}` : s.source === 'zameen' ? `New project on ${LOC.portal}${s.marketed_by ? ', marketed by ' + esc(s.marketed_by) : ''}` : 'No live listings right now';
+  const counts = (s.sale_count || s.rent_count) ? `${(s.rent_count || 0).toLocaleString()} for rent · ${(s.sale_count || 0).toLocaleString()} for sale${LOC.snapshot ? ' in the ' + LOC.snapshot + ' sample' : ' now'}${s.source === 'graana' ? ' on Graana' : ''}` : s.source === 'zameen' ? `New project on ${LOC.portal}${s.marketed_by ? ', marketed by ' + esc(s.marketed_by) : ''}` : 'No listings in this sample';
   const lda = s.lda ? `<h4>LDA approval</h4><div class="fine lda">${[s.lda.stage && `<b>${esc(s.lda.stage)}</b>`, s.lda.date && `approved ${esc(s.lda.date)}`, s.lda.area && `approved area ${esc(s.lda.area)} (as LDA lists it)`, s.lda.residential_plots && `${Number(s.lda.residential_plots).toLocaleString()} residential plots`, s.lda.commercial_plots && `${Number(s.lda.commercial_plots).toLocaleString()} commercial`, s.lda.blocks && `blocks: ${esc(s.lda.blocks)}`, s.lda.location && esc(s.lda.location), s.lda.mortgage && `mortgage of plots: ${esc(s.lda.mortgage)}`].filter(Boolean).join(' · ')} · <a href="${esc(s.lda.source)}" target="_blank" rel="noopener">LDA list</a></div>` : '';
-  const portalLink = s.source === 'graana' ? 'Listings on Graana' : s.source === 'lda' ? 'LDA approved schemes' : `${LOC.portal} page`;
+  const listingUrl = s.source === 'zameen_listings'
+    ? s.unit_types.find((u) => u.mode === crit.mode)?.source
+    : null;
+  const portalLink = s.source === 'osm' ? 'OpenStreetMap' : s.source === 'graana' ? 'Listings on Graana' : s.source === 'lda' ? 'LDA approved schemes' : `${LOC.portal} page`;
   const parts = s.score_parts || {};
   const score = s.score != null ? `<div class="score"><div class="big">${s.score}<small>/10</small></div><div class="parts">
       ${parts.residents != null ? `<span>Residents <b>${parts.residents}</b></span>` : '<span class="fine">No resident ratings yet</span>'}<span>Nearby <b>${parts.nearby}</b></span>${parts.amenities != null ? `<span>Amenities <b>${parts.amenities}</b></span>` : ''}
@@ -496,7 +506,7 @@ function renderCard(s) {
     <div class="links">
       <a class="btnlink" href="${esc(s.gmaps)}" target="_blank" rel="noopener">Google Maps and reviews</a>
       <a class="btnlink" href="https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}" target="_blank" rel="noopener">Directions</a>
-      <a href="${esc(s.url)}" target="_blank" rel="noopener">${portalLink}</a>
+      <a href="${esc(listingUrl || s.url)}" target="_blank" rel="noopener">${portalLink}</a>
       ${(s.walkthrough_3d || []).slice(0, 1).map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener">3D walkthrough</a>`).join('')}
       ${(s.videos || []).slice(0, 1).map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener">Video</a>`).join('')}
       ${s.brochure_url ? `<a href="${esc(s.brochure_url)}" target="_blank" rel="noopener">Brochure</a>` : ''}
@@ -666,8 +676,12 @@ function buildControls() {
 // ---------- onboarding ----------
 function buildOnboarding() {
   const c = data.counts;
-  const lahore = data.city.source === 'zameen' || data.city.id === 'lahore';
-  const steps = lahore ? [
+  const pakistan = data.city.source === 'zameen';
+  const steps = LOC.snapshot ? [
+    [`Explore ${data.city.name}`, `Search ${c.on_map} areas. Prices come from a sample of ${c.for_rent} rental and ${c.for_sale} sale listings from ${LOC.portal} in ${LOC.snapshot}.`],
+    ['Set a budget', 'Choose Rent or Buy and select bedrooms. Beige markers mean there is too little data to check a match.'],
+    ['Compare areas', 'Select a marker for nearby places and sample prices. Star areas to save a separate list for this city.'],
+  ] : pakistan ? [
     [`Every society in ${data.city.name}, on one map`, `${c.on_map.toLocaleString()} housing societies, blocks and new projects. ${(c.for_rent || 0).toLocaleString()} homes for rent and ${(c.for_sale || 0).toLocaleString()} for sale, grouped by society and bedrooms, so you see what rent really looks like in each area.`],
     ['Start with your budget', 'Pick Rent or Buy, your monthly rent or budget, and how many bedrooms. Add what you want nearby, like a park within 500 m or the Orange Line within 1.5 km.'],
     ['How to read the map', '<span class="lg match"></span> Fits your search.<br><span class="lg unknown"></span> Not enough data to say: no listings in that society for what you picked.<br>Dark: does not fit. Rents and prices are medians of live listings; <b>~</b> marks our estimate and shows its working.'],
@@ -681,7 +695,7 @@ function buildOnboarding() {
   let i = 0;
   const show = () => {
     $('ob-steps').innerHTML = steps.map((_, j) => `<i class="${j === i ? 'on' : ''}"></i>`).join('');
-    $('ob-body').innerHTML = `<h3>${steps[i][0]}</h3><p>${steps[i][1]}</p>${i === 1 ? '<button class="preset" id="ob-divy">Try an example search</button>' : ''}`;
+    $('ob-body').innerHTML = `<h3>${steps[i][0]}</h3><p>${steps[i][1]}</p>${i === 1 && !$('preset-divy').hidden ? '<button class="preset" id="ob-divy">Try an example search</button>' : ''}`;
     $('ob-back').hidden = i === 0;
     $('ob-next').textContent = i === steps.length - 1 ? 'Start exploring' : 'Next';
     $('ob-divy')?.addEventListener('click', () => { useCriteria(DIVY); done(); });
