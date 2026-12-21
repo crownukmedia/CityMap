@@ -1,4 +1,6 @@
-# Ghar Map · Lahore and Faisalabad
+# CityMap
+
+## Ghar Map · Lahore and Faisalabad
 
 The map opens in Faisalabad. Choose Lahore from the city dropdown or open `/?city=lahore` directly. Pick rent or buy, your budget, bedrooms and what you want nearby, and watch the societies that fit light up. Every number links to where it came from.
 
